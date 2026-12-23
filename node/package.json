@@ -1,0 +1,1 @@
+{"description":"Conservative live US equities bot for predicted-stocks-week-01 (MPPM gamma=10, paper money).","engines":{"node":">=22"},"name":"steady-momentum-week","private":true,"scripts":{"bind":"node bind.mjs","bot":"node bot.mjs"},"type":"module","version":"1.0.0"}
