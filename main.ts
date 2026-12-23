@@ -1,64 +1,54 @@
-// Steady Momentum Week — grader sandbox entrypoint (program/v1, no network).
+// Steady Momentum Week — sandbox entrypoint for predicted-stocks-week-01.
 //
-// The live US-equities bot runs outside the sandbox (node/bot.mjs) against
-// predicted.gg paper money. Inside the sandbox this file only has to prove
-// the entry runs cleanly and surface the bind receipt: it copies
-// PREDICTED.json verbatim into the output directory. Before the agent bind
-// lands, a small placeholder JSON is written instead so the run still
-// exits 0 and stays byte-for-byte deterministic across repeated runs.
-// No secrets, no network, no wall-clock or random input anywhere below.
+// The trading itself happens outside this sandbox: node/bot.mjs talks to
+// predicted.gg (paper money) during NYSE hours. All the grader needs from
+// this file is a clean, deterministic run that surfaces the bind receipt,
+// so we copy PREDICTED.json into the output folder when it exists and
+// otherwise drop a small "bind-pending" marker. No network, no clock, no
+// randomness: repeated runs produce identical bytes.
 
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const scriptDir = dirname(fileURLToPath(import.meta.url));
-const receiptName = 'PREDICTED.json';
+const here = dirname(fileURLToPath(import.meta.url));
+const RECEIPT = 'PREDICTED.json';
 
-function pickOutputDir(): string {
-  const fromEnv = process.env.MAKEFUN_OUTPUT_DIR?.trim();
-  return fromEnv && fromEnv.length > 0 ? fromEnv : scriptDir;
+function outputDir(): string {
+  const fromEnv = (process.env.MAKEFUN_OUTPUT_DIR ?? '').trim();
+  return fromEnv.length > 0 ? fromEnv : here;
 }
 
-function receiptSource(): string | null {
-  const besideScript = join(scriptDir, receiptName);
-  return existsSync(besideScript) ? besideScript : null;
-}
-
-function emitReceipt(outDir: string): void {
-  const target = join(outDir, receiptName);
-  const source = receiptSource();
-  if (source !== null && source !== target) {
-    copyFileSync(source, target);
+function writeReceipt(dir: string): void {
+  const dest = join(dir, RECEIPT);
+  const src = join(here, RECEIPT);
+  if (existsSync(src)) {
+    if (src !== dest) copyFileSync(src, dest);
     return;
   }
-  if (source === target) {
-    return; // already in place (local run with no MAKEFUN_OUTPUT_DIR)
-  }
-  const placeholder = {
-    status: 'bind-pending',
-    competition: 'predicted-stocks-week-01',
+  const marker = {
     agent: 'Steady Momentum Week',
+    competition: 'predicted-stocks-week-01',
+    status: 'bind-pending',
   };
-  writeFileSync(target, `${JSON.stringify(placeholder, null, 2)}\n`, 'utf8');
+  writeFileSync(dest, JSON.stringify(marker, null, 2) + '\n', 'utf8');
 }
 
-const outDir = pickOutputDir();
+const target = outputDir();
 try {
-  mkdirSync(outDir, { recursive: true });
+  mkdirSync(target, { recursive: true });
 } catch {
-  // Directory may already exist or be provided by the grader; the write
-  // below is the real test, so a mkdir hiccup alone must not fail the run.
+  // The grader may hand us a ready-made directory; the write below is
+  // what actually has to succeed.
 }
 try {
-  emitReceipt(outDir);
-} catch (err) {
-  // Fall back to the script directory before giving up entirely.
+  writeReceipt(target);
+} catch (firstError) {
   try {
-    emitReceipt(scriptDir);
+    writeReceipt(here);
   } catch {
-    console.error(`receipt emit failed: ${(err as Error).message}`);
+    console.error('could not emit PREDICTED.json: ' + (firstError as Error).message);
     process.exit(1);
   }
 }
-console.log('steady-momentum-week: receipt ready');
+console.log('steady-momentum-week ready');
